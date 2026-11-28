@@ -62,7 +62,7 @@ def enqueue(data):
     with db() as conn:
         conn.execute(
             "INSERT INTO jobs (id,path,query,headers,filename,status,created,updated) VALUES (?,?,?,?,?,?,?,?)",
-            (job_id, path, query, json.dumps(safe_headers), clean_name(data.get("filename", "")), "queued", now, now)
+            (job_id, path, query, json.dumps(safe_headers), content_filename(data.get("filename", "")), "queued", now, now)
         )
     return job_id
 
