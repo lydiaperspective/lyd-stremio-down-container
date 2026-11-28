@@ -1,0 +1,56 @@
+services:
+  stremio:
+    image: stremio/server:latest
+    container_name: stremio-upstream
+    restart: unless-stopped
+    volumes:
+      - stremio-data:/root/.stremio-server
+    networks:
+      - stremio-net
+
+  manager:
+    build:
+      context: .
+      dockerfile: Containerfile
+    container_name: stremio-download-manager
+    restart: unless-stopped
+    environment:
+      STREMIO_UPSTREAM: http://stremio:11470
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-change-this-token}
+      DATABASE_PATH: /data/downloads.sqlite3
+      DOWNLOAD_DIR: /downloads
+    ports:
+      - "8088:8080"
+    volumes:
+      - manager-data:/data
+      - downloads:/downloads
+    networks:
+      - stremio-net
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Containerfile
+    container_name: stremio-download-gateway
+    restart: unless-stopped
+    command: ["uvicorn", "app.gateway:app", "--host", "0.0.0.0", "--port", "11470"]
+    environment:
+      STREMIO_UPSTREAM: http://stremio:11470
+      MANAGER_URL: http://manager:8080
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-change-this-token}
+    ports:
+      - "11470:11470"
+    depends_on:
+      - stremio
+      - manager
+    networks:
+      - stremio-net
+
+volumes:
+  stremio-data:
+  manager-data:
+  downloads:
+
+networks:
+  stremio-net:
+    driver: bridge
