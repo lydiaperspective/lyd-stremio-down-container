@@ -210,6 +210,7 @@ async function load(){try{const jobs=await (await fetch('/api/jobs')).json();con
 root.innerHTML=jobs.length?jobs.map(j=>'<article><div class="top"><div class="name">'+esc(j.filename)+'</div><span class="status">'+esc(j.status)+'</span></div>'+
 '<div class="bar"><div class="fill" style="width:'+j.progress+'%"></div></div><small>'+j.progress+'% · '+bytes(j.bytes)+' · '+new Date(j.created*1000).toLocaleString()+'</small>'+
 (j.error?'<p class="error">'+esc(j.error)+'</p>':'')+'<div>'+
+(j.status==='completed'?'<a class="download" href="/files/'+j.id+'">Save file</a>':'')+
 (j.status==='failed'?'<button onclick="act(\'/api/jobs/'+j.id+'/retry\',\'POST\')">Retry</button>':'')+
 (j.status!=='downloading'?'<button onclick="act(\'/api/jobs/'+j.id+'\',\'DELETE\')">Remove</button>':'')+'</div></article>').join(''):'<p class="sub">No downloads yet. Click Download Video in Stremio to add one.</p>'}catch(e){document.getElementById('jobs').textContent='Could not load queue.'}}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
