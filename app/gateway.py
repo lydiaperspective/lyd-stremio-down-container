@@ -8,7 +8,7 @@ UPSTREAM = os.getenv("STREMIO_UPSTREAM", "http://stremio:11470").rstrip("/")
 MANAGER = os.getenv("MANAGER_URL", "http://manager:8080").rstrip("/")
 TOKEN = os.getenv("INTERNAL_TOKEN", "change-this-token")
 app = FastAPI(title="Stremio Download Gateway")
-client = httpx.AsyncClient(timeout=None, follow_redirects=False)
+client = httpx.AsyncClient(timeout=None, follow_redirects=True)
 
 
 @app.on_event("shutdown")
@@ -30,7 +30,7 @@ async def proxy(path: str, request: Request):
     disposition = upstream.headers.get("content-disposition", "")
     if request.method == "GET" and "attachment" in disposition.lower():
         try:
-            await client.post(
+            queued = await client.post(
                 MANAGER + "/internal/enqueue",
                 json={
                     "path": rel_path,
@@ -42,6 +42,7 @@ async def proxy(path: str, request: Request):
                 headers={"Authorization": "Bearer " + TOKEN},
                 timeout=15
             )
+            queued.raise_for_status()
         except Exception:
             await upstream.aclose()
             return HTMLResponse("Download manager is unavailable; no download was queued.", status_code=503)
