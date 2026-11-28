@@ -5,13 +5,13 @@ import re
 import sqlite3
 import time
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from urllib.parse import unquote
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 
 DB_PATH = os.getenv("DATABASE_PATH", "/data/downloads.sqlite3")
 DOWNLOAD_DIR = Path(os.getenv("DOWNLOAD_DIR", "/downloads"))
@@ -19,11 +19,15 @@ UPSTREAM = os.getenv("STREMIO_UPSTREAM", "http://stremio:11470").rstrip("/")
 TOKEN = os.getenv("INTERNAL_TOKEN", "change-this-token")
 
 
+@contextmanager
 def db():
     Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
-    return conn
+    try:
+        yield conn
+    finally:
+        conn.close()
 
 
 def init_db():
@@ -174,6 +178,19 @@ async def delete_job(job_id: str):
     return {"ok": True}
 
 
+@app.get("/files/{job_id}")
+async def get_file(job_id: str):
+    with db() as conn:
+        row = conn.execute("SELECT filename,status FROM jobs WHERE id=?", (job_id,)).fetchone()
+    if not row or row["status"] != "completed":
+        raise HTTPException(404, "Completed download not found")
+    path = DOWNLOAD_DIR / clean_name(row["filename"])
+    if not path.is_file():
+        raise HTTPException(404, "File is missing")
+    display_name = path.name[len(job_id) + 1:] if path.name.startswith(job_id + "_") else path.name
+    return FileResponse(path, filename=display_name)
+
+
 @app.get("/", response_class=HTMLResponse)
 async def home():
     html = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -183,7 +200,7 @@ main{max-width:1000px;margin:auto}h1{font-size:25px}.sub{color:#9ca3af}
 article{background:#1f2937;border:1px solid #374151;border-radius:12px;padding:16px;margin:12px 0}
 .top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.name{font-weight:650;overflow-wrap:anywhere}
 small{color:#9ca3af}.bar{height:7px;background:#374151;border-radius:9px;margin:12px 0;overflow:hidden}
-.fill{height:100%;background:#60a5fa}button{background:#374151;color:#fff;border:0;border-radius:7px;padding:7px 11px;margin:4px;cursor:pointer}
+.fill{height:100%;background:#60a5fa}.download{display:inline-block;color:#bfdbfe;margin:8px 10px 4px 4px}button{background:#374151;color:#fff;border:0;border-radius:7px;padding:7px 11px;margin:4px;cursor:pointer}
 .status{color:#93c5fd;text-transform:capitalize}.error{color:#fca5a5;overflow-wrap:anywhere}
 </style></head><body><main><h1>Stremio Download Manager</h1>
 <p class="sub">Downloads captured from Stremio appear here automatically.</p><section id="jobs">Loading…</section></main>
